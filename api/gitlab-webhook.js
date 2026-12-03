@@ -46,9 +46,10 @@ module.exports = async (req, res) => {
         payload?.build_stage === "Deploy" &&
         payload?.build_status === "success";
 
-    // Only allow deploys from master to production-cloud
+    // Only production-cloud itself: testing-cloud can be reset to the same merge commit
     const isDeployMasterToProduction =
         isFinalDeploy &&
+        payload.ref === "production-cloud" &&
         /Merge branch 'master' into 'production-cloud'*/.test(payload.commit?.message || "");
 
     if (isDeployMasterToProduction) {
@@ -79,11 +80,16 @@ module.exports = async (req, res) => {
     }
 
     // === ✅ 2. Catch Merge Request (develop → master) ===
+    const releaseProjects = [
+        "boosteroid-web/boosteroid-webclient",
+        "boosteroid-web/boosteroid-front",
+    ];
+    // action "merge" only: later edits of a merged MR come with state "merged" too
     const isMRMergeSpecial =
         payload?.object_kind === "merge_request" &&
+        payload?.object_attributes?.action === "merge" &&
         payload?.object_attributes?.state === "merged" &&
-        payload?.project?.path_with_namespace ===
-            "boosteroid-web/boosteroid-webclient" &&
+        releaseProjects.includes(payload?.project?.path_with_namespace) &&
         [
             ["develop", "master"],
         ].some(
